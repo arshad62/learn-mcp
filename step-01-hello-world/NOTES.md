@@ -77,19 +77,23 @@ curl.exe -X POST https://mcp-server.arshadasiddiqui.workers.dev/mcp -H "Content-
 
 ### MCP Inspector — tools called directly
 
-**`get_time` with `utc`** — ![get_time` with `utc](screenshorts/Screenshot (331).png)
+**`get_time` with `utc`** — 
+![get_time` with `utc](screenshorts/Screenshot (331).png)
 - Tool: `get_time`, argument `timezone: utc`
 - Result: `Current time: Monday, December 14, 2026 at 07:06:07 AM UTC`
 
-**`greet` with `hello world`** — ![greet` with `hello world](screenshorts/Screenshot (332).png)
+**`greet` with `hello world`** — 
+![greet` with `hello world](screenshorts/Screenshot (332).png)
 - Tool: `greet`, argument `name: hello world`
 - Result: `Hello, hello world !`
 
-**`greet` with `Arshad`** — ![greet` with Arshad](screenshorts/Screenshot (333).png)
+**`greet` with `Arshad`** — 
+![greet` with Arshad](screenshorts/Screenshot (333).png)
 - Tool: `greet`, argument `name: Arshad`
 - Result: `Hello, Arshad!`
 
-### Terminal — `wrangler deploy` — ![wrangler deploy](screenshorts/Screenshot (334).png)
+### Terminal — `wrangler deploy` — 
+![wrangler deploy](screenshorts/Screenshot (334).png)
 ```
 Total Upload: 1254.71 KiB / gzip: 218.13 KiB
 Worker Startup Time: 75 ms
@@ -99,7 +103,8 @@ https://mcp-server.arshadasiddiqui.workers.dev
 Current Version ID: 3fbb82b5-4be9-4f2f-9ff3-05fdf135b9da
 ```
 
-### Claude — Custom connector added — ![Custom connector](screenshorts/Screenshot (335).png)
+### Claude — Custom connector added — 
+![Custom connector](screenshorts/Screenshot (335).png)
 
 - Connector name: `Arshadasiddiqui MCP`
 - Connector URL: `https://mcp-server.arshadasiddiqui.workers.dev/mcp`
@@ -108,17 +113,20 @@ Current Version ID: 3fbb82b5-4be9-4f2f-9ff3-05fdf135b9da
 
 **`/mcp greet Ali`** → `Hello, Ali!`
 
-**`use my mcp server, greet Ali and show me time in Karachi`** — ![greet` with Ali](screenshorts/Screenshot (337).png)
+**`use my mcp server, greet Ali and show me time in Karachi`** — 
+![greet` with Ali](screenshorts/Screenshot (337).png)
 - Used Arshadasiddiqui MCP: Greet Ali
 - Fetched Arshadasiddiqui MCP time: Asia/Karachi
 - Result: `Hello, Ali! The current time in Karachi is Monday, December 14, 2026, at 1:13 PM (GMT+5).`
 
-**`Greeting Ali and Karachi time`** — ![greet`with Ali and Karachi Time](screenshorts/Screenshot (365).png)
+**`Greeting Ali and Karachi time`** — 
+![greet`with Ali and Karachi Time](screenshorts/Screenshot (365).png)
 - Used Arshadasiddiqui MCP: Greet Ali
 - Fetched Arshadasiddiqui MCP time: Asia/Karachi
 - Result: `Hello, Ali! The current time in Karachi is Monday, December 14, 2026, at 1:13 PM (GMT+5).`
 
-### ChatGPT — Custom MCP server added — ![ChatGPT — Custom MCP server](screenshorts/Screenshot (340).png)
+### ChatGPT — Custom MCP server added — 
+![ChatGPT — Custom MCP server](screenshorts/Screenshot (340).png)
 
 - Prompt: `using my mcp, greeting Arshad and show utc time.`
 - Result: `Hello, Arshad! Welcome back! Your MCP tools responded successfully.`
