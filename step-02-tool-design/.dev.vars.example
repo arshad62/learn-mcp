@@ -1,0 +1,4 @@
+# Cloudflare Workers KV namespace bound as NOTES
+# Create it with: cf kv namespace create "learn-mcp-step-02-notes"
+# Then bind it in cloudflare.config.ts or .dev.vars:
+# NOTES_KV_ID=your-kv-namespace-id
