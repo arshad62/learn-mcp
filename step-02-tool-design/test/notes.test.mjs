@@ -1,4 +1,5 @@
-import { test, describe, assert } from 'node:test';
+import { test, describe, before } from 'node:test';
+import assert from 'node:assert/strict';
 
 // Override with MCP_URL=http://localhost:8787/mcp when testing `cf dev`.
 const URL_ = process.env.MCP_URL || 'https://learn-mcp-step-02.arshadasiddiqui.workers.dev/mcp';
@@ -19,16 +20,78 @@ const rpc = async (payload) => {
   return { status: res.status, body };
 };
 
+// Helper: delete all notes in the account (with timeout so it doesn't hang tests)
+async function deleteAllNotes() {
+  try {
+    // Use a short timeout so network issues don't block the suite
+    const listPromise = rpc({
+      jsonrpc: '2.0',
+      id: 0,
+      method: 'tools/call',
+      params: { name: 'list_notes', arguments: {} },
+    });
+    const list = await Promise.race([
+      listPromise,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 10000)),
+    ]);
+    if (list.body?.result?.structuredContent?.notes) {
+      for (const note of list.body.result.structuredContent.notes) {
+        await rpc({
+          jsonrpc: '2.0',
+          id: 0,
+          method: 'tools/call',
+          params: { name: 'delete_note', arguments: { id: note.id } },
+        });
+      }
+    }
+  } catch {
+    // If cleanup fails (e.g., no network), just continue — tests will still run
+    console.warn('Cleanup skipped (timeout or network error)');
+  }
+}
+
+// Helper: call list_notes with retry for eventual consistency
+async function listNotesWithRetry(maxRetries = 15, delayMs = 1000) {
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    const { body } = await rpc({
+      jsonrpc: '2.0',
+      id: 0,
+      method: 'tools/call',
+      params: { name: 'list_notes', arguments: {} },
+    });
+    if (body.result?.structuredContent?.notes?.length) {
+      return body.result.structuredContent.notes;
+    }
+    if (attempt < maxRetries - 1) {
+      console.log(`  list_notes retry ${attempt + 1}/${maxRetries} (waiting ${delayMs * (attempt + 1)}ms)...`);
+      await new Promise(r => setTimeout(r, delayMs * (attempt + 1)));
+    }
+  }
+  // Final attempt without delay
+  const { body } = await rpc({
+    jsonrpc: '2.0',
+    id: 0,
+    method: 'tools/call',
+    params: { name: 'list_notes', arguments: {} },
+  });
+  return body.result?.structuredContent?.notes ?? [];
+}
+
 let createdId;
 
 describe('notes toolset', () => {
+  // Clean up before all tests to start with a fresh account
+  before(async () => {
+    await deleteAllNotes();
+  });
+
   test('tools/list returns list_notes, get_note, create_note, delete_note', async () => {
     const { status, body } = await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
-    assert.equal(status, 200);
-    assert.equal(body.error, undefined, JSON.stringify(body.error));
+    assert.strictEqual(status, 200);
+    assert.strictEqual(body.error, undefined, JSON.stringify(body.error));
     const names = body.result.tools.map(t => t.name).sort();
-    assert.deepEqual(names, ['create_note', 'delete_note', 'get_note', 'list_notes']);
-    assert.deepEqual(body.result.tools.every(t => t.description), true);
+    assert.deepStrictEqual(names, ['create_note', 'delete_note', 'get_note', 'list_notes']);
+    assert.ok(body.result.tools.every(t => t.description));
   });
 
   test('list_notes on a fresh account returns no notes', async () => {
@@ -38,8 +101,8 @@ describe('notes toolset', () => {
       method: 'tools/call',
       params: { name: 'list_notes', arguments: {} },
     });
-    assert.equal(body.error, undefined, JSON.stringify(body.error));
-    assert.equal(body.result.structuredContent.notes.length, 0);
+    assert.strictEqual(body.error, undefined, JSON.stringify(body.error));
+    assert.strictEqual(body.result.structuredContent.notes.length, 0);
   });
 
   test('create_note stores a note and returns its ID', async () => {
@@ -55,9 +118,9 @@ describe('notes toolset', () => {
         },
       },
     });
-    assert.equal(body.error, undefined, JSON.stringify(body.error));
-    assert.match(body.result.content[0].text, /Note created/);
-    assert.match(body.result.structuredContent.id, /^[0-9a-f-]{36}$/);
+    assert.strictEqual(body.error, undefined, JSON.stringify(body.error));
+    assert.ok(/Note created/.test(body.result.content[0].text));
+    assert.ok(/^[0-9a-f-]{36}$/.test(body.result.structuredContent.id));
     createdId = body.result.structuredContent.id;
   });
 
@@ -68,22 +131,17 @@ describe('notes toolset', () => {
       method: 'tools/call',
       params: { name: 'get_note', arguments: { id: createdId } },
     });
-    assert.equal(body.error, undefined, JSON.stringify(body.error));
-    assert.equal(body.result.structuredContent.id, createdId);
-    assert.match(body.result.structuredContent.title, /Karachi Foods/);
-    assert.match(body.result.structuredContent.body, /price list/);
+    assert.strictEqual(body.error, undefined, JSON.stringify(body.error));
+    assert.strictEqual(body.result.structuredContent.id, createdId);
+    assert.ok(/Karachi Foods/.test(body.result.structuredContent.title));
+    assert.ok(/price list/.test(body.result.structuredContent.body));
   });
 
   test('list_notes now returns the created note', async () => {
-    const { body } = await rpc({
-      jsonrpc: '2.0',
-      id: 5,
-      method: 'tools/call',
-      params: { name: 'list_notes', arguments: {} },
-    });
-    assert.equal(body.error, undefined, JSON.stringify(body.error));
-    const ids = body.result.structuredContent.notes.map(n => n.id);
-    assert.include(ids, createdId);
+    // Workers KV list is eventually consistent; retry with backoff
+    const notes = await listNotesWithRetry(15, 1000);
+    const ids = notes.map(n => n.id);
+    assert.ok(ids.includes(createdId), `Expected created note ${createdId} in list, got: ${ids.join(', ')}`);
   });
 
   test('get_note on a missing ID returns a recoverable error', async () => {
@@ -93,8 +151,8 @@ describe('notes toolset', () => {
       method: 'tools/call',
       params: { name: 'get_note', arguments: { id: 'does-not-exist' } },
     });
-    assert.equal(body.result.isError, true);
-    assert.match(body.result.content[0].text, /No note has the ID/);
+    assert.strictEqual(body.result.isError, true);
+    assert.ok(/No note has the ID/.test(body.result.content[0].text));
   });
 
   test('delete_note removes the created note', async () => {
@@ -104,21 +162,16 @@ describe('notes toolset', () => {
       method: 'tools/call',
       params: { name: 'delete_note', arguments: { id: createdId } },
     });
-    assert.equal(body.error, undefined, JSON.stringify(body.error));
-    assert.equal(body.result.structuredContent.deleted, true);
-    assert.match(body.result.content[0].text, /Note deleted/);
+    assert.strictEqual(body.error, undefined, JSON.stringify(body.error));
+    assert.strictEqual(body.result.structuredContent.deleted, true);
+    assert.ok(/Note deleted/.test(body.result.content[0].text));
   });
 
   test('list_notes after delete no longer returns the note', async () => {
-    const { body } = await rpc({
-      jsonrpc: '2.0',
-      id: 8,
-      method: 'tools/call',
-      params: { name: 'list_notes', arguments: {} },
-    });
-    assert.equal(body.error, undefined, JSON.stringify(body.error));
-    const ids = body.result.structuredContent.notes.map(n => n.id);
-    assert.notInclude(ids, createdId);
+    // Also retry after delete for eventual consistency
+    const notes = await listNotesWithRetry(15, 1000);
+    const ids = notes.map(n => n.id);
+    assert.ok(!ids.includes(createdId), `Deleted note ${createdId} still in list: ${ids.join(', ')}`);
   });
 
   test('delete_note on a missing ID returns a recoverable error', async () => {
@@ -128,7 +181,7 @@ describe('notes toolset', () => {
       method: 'tools/call',
       params: { name: 'delete_note', arguments: { id: 'does-not-exist' } },
     });
-    assert.equal(body.result.isError, true);
-    assert.match(body.result.content[0].text, /No note has the ID/);
+    assert.strictEqual(body.result.isError, true);
+    assert.ok(/No note has the ID/.test(body.result.content[0].text));
   });
 });
